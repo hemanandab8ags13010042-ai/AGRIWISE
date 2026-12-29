@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /
+Allow: /about
+Allow: /contact
+Allow: /auth
+Disallow: /api/
+Disallow: /dashboard
+Disallow: /history
+Disallow: /profile
+Disallow: /admin
+
+Sitemap: https://agriwise-ai-3778.onrender.com/sitemap.xml
