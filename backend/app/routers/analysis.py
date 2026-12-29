@@ -12,6 +12,7 @@ from app.models import PlantAnalysis, SavedReport, User
 from app.schemas import SaveReportRequest
 from app.security import get_current_user
 from app.services.ai_vision import vision_service
+from app.utils_images import image_to_data_url
 
 router = APIRouter(prefix="/api/analysis", tags=["AI Crop Doctor & Vision"])
 settings = get_settings()
@@ -25,7 +26,7 @@ def _serialize_analysis(row: PlantAnalysis) -> dict:
         "disease_id": row.disease_id,
         "analysis_type": row.analysis_type,
         "image_filename": row.image_filename,
-        "image_url": f"/uploads/{row.image_filename}",
+        "image_url": row.image_data or f"/uploads/{row.image_filename}",
         "image_width": row.image_width,
         "image_height": row.image_height,
         "image_format": row.image_format,
@@ -92,6 +93,7 @@ async def analyze_plant_image(
         analysis_type=analysis_type,
         image_filename=safe_filename,
         image_path=str(save_path),
+        image_data=image_to_data_url(image),
         image_width=metadata["width"],
         image_height=metadata["height"],
         image_format=metadata["format"],

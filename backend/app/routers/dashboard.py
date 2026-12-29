@@ -74,7 +74,7 @@ def dashboard_summary(
         "recent_analyses": [
             {
                 "id": a.id,
-                "image_url": f"/uploads/{a.image_filename}",
+                "image_url": a.image_data or f"/uploads/{a.image_filename}",
                 "predicted_crop": a.predicted_crop or "Awaiting model",
                 "predicted_disease": a.predicted_disease or a.health_status,
                 "health_status": a.health_status,

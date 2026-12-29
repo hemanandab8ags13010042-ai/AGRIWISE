@@ -11,6 +11,7 @@ from app.models import ChatHistory, PlantAnalysis, User
 from app.security import get_current_user
 from app.services.ai_vision import vision_service
 from app.services.gemini_service import generate_assistant_reply, get_assistant_status
+from app.utils_images import image_to_data_url
 
 router = APIRouter(prefix="/api/assistant", tags=["AgriWise AI Assistant"])
 settings = get_settings()
@@ -65,6 +66,7 @@ async def chat_with_assistant(
     image_bytes = None
     image_mime = None
     saved_filename = None
+    saved_image_data = None
     if image is not None and image.filename:
         raw = await image.read()
         try:
@@ -76,6 +78,7 @@ async def chat_with_assistant(
         upload_dir.mkdir(parents=True, exist_ok=True)
         saved_filename = f"chat_{uuid.uuid4().hex}.jpg"
         pil_img.save(upload_dir / saved_filename, format="JPEG", quality=90)
+        saved_image_data = image_to_data_url(pil_img)
         image_bytes = raw
         image_mime = f"image/{meta['format'].lower()}" if meta["format"] != "JPG" else "image/jpeg"
 
@@ -89,6 +92,7 @@ async def chat_with_assistant(
         role="user",
         content=clean_msg,
         image_filename=saved_filename,
+        image_data=saved_image_data,
         analysis_id=linked_analysis_id,
         provider_status="user",
     )
@@ -122,7 +126,7 @@ async def chat_with_assistant(
         "reply": reply_payload["reply"],
         "provider_status": reply_payload["provider_status"],
         "sources": reply_payload.get("sources", []),
-        "image_url": f"/uploads/{saved_filename}" if saved_filename else None,
+        "image_url": saved_image_data or (f"/uploads/{saved_filename}" if saved_filename else None),
         "analysis_context": analysis_context,
         "created_at": ai_entry.created_at.isoformat() if ai_entry.created_at else None,
     }
@@ -170,7 +174,7 @@ def get_session_history(
             "id": r.id,
             "role": r.role,
             "content": r.content,
-            "image_url": f"/uploads/{r.image_filename}" if r.image_filename else None,
+            "image_url": r.image_data or (f"/uploads/{r.image_filename}" if r.image_filename else None),
             "provider_status": r.provider_status,
             "sources": r.sources_json or [],
             "created_at": r.created_at.isoformat() if r.created_at else None,

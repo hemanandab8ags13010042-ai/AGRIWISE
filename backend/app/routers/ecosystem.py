@@ -29,6 +29,7 @@ from app.services.disease_risk_service import compute_disease_risk
 from app.services.knowledge_graph_service import build_knowledge_graph
 from app.services.weather_service import fetch_weather_summary
 from app.services.yield_service import yield_service
+from app.utils_images import image_to_data_url
 
 router = APIRouter(prefix="/api/ecosystem", tags=["Advanced Ecosystem"])
 settings = get_settings()
@@ -316,12 +317,14 @@ async def analyze_aerial(
     fname = f"aerial_{uuid.uuid4().hex}.jpg"
     pil_img.save(upload_dir / fname, format="JPEG", quality=90)
 
+    aerial_data_url = image_to_data_url(pil_img)
     res = analyze_aerial_image(pil_img, source_type=source_type)
     rec = AerialAnalysis(
         user_id=current_user.id,
         field_id=field_id,
         source_type=source_type,
         image_filename=fname,
+        image_data=aerial_data_url,
         indices_json=res["indices"],
         canopy_pct=res["canopy_pct"],
         stressed_pct=res["stressed_pct"],
@@ -333,7 +336,7 @@ async def analyze_aerial(
     db.add(rec)
     db.commit()
     db.refresh(rec)
-    return {"id": rec.id, "image_url": f"/uploads/{fname}", **res}
+    return {"id": rec.id, "image_url": aerial_data_url, **res}
 
 
 @router.get("/aerial/history")
@@ -349,7 +352,7 @@ def aerial_history(current_user: User = Depends(get_current_user), db: Session =
         {
             "id": r.id,
             "source_type": r.source_type,
-            "image_url": f"/uploads/{r.image_filename}",
+            "image_url": r.image_data or f"/uploads/{r.image_filename}",
             "canopy_pct": r.canopy_pct,
             "stressed_pct": r.stressed_pct,
             "bare_soil_pct": r.bare_soil_pct,
