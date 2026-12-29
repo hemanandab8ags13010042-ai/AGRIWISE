@@ -31,7 +31,6 @@ class Settings(BaseSettings):
     mysql_user: str = "agriwise_user"
     mysql_password: str = ""
     mysql_database: str = "agriwise_ai"
-    mysql_ssl: bool = False
     sqlite_path: str = "./agriwise_dev.sqlite3"
 
     # AI Vision Model

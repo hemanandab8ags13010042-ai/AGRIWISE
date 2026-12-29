@@ -14,8 +14,6 @@ if settings.database_mode.lower() != "mysql":
     connect_args = {"check_same_thread": False}
 else:
     engine_kwargs["pool_recycle"] = 1800
-    if settings.mysql_ssl:
-        connect_args = {"ssl_disabled": False}
 
 engine = create_engine(
     settings.sqlalchemy_database_url,
