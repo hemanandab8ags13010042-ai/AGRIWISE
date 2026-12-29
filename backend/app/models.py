@@ -12,6 +12,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
+from sqlalchemy.dialects.mysql import LONGTEXT
 from sqlalchemy.orm import relationship
 
 from app.database import Base
@@ -325,7 +326,7 @@ class AerialAnalysis(Base):
     stressed_pct = Column(Float, nullable=False, default=0.0)
     bare_soil_pct = Column(Float, nullable=False, default=0.0)
     health_score = Column(Float, nullable=False, default=0.0)
-    heatmap_b64 = Column(Text, nullable=True)
+    heatmap_b64 = Column(Text().with_variant(LONGTEXT, "mysql"), nullable=True)
     notes = Column(Text, nullable=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)
 
