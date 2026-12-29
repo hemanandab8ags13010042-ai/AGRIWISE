@@ -121,23 +121,33 @@ JSON schema:
   ]
 }}"""
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{settings.gemini_model}:generateContent"
+    model_chain = []
+    for m in [settings.gemini_model, "gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-flash-lite-latest"]:
+        if m and m not in model_chain:
+            model_chain.append(m)
+
     body = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {"temperature": 0.25, "maxOutputTokens": 1000, "responseMimeType": "application/json"},
     }
-    try:
-        resp = httpx.post(url, params={"key": api_key}, json=body, timeout=25.0)
-        if resp.status_code != 200:
-            return None
-        raw = resp.json().get("candidates", [{}])[0].get("content", {}).get("parts", [{}])[0].get("text", "{}")
-        cleaned = raw.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
-        data = json.loads(cleaned)
-        if not isinstance(data, dict) or "pest_score" not in data:
-            return None
-        return data
-    except Exception:
-        return None
+    retryable = {429, 500, 502, 503, 504}
+    for candidate in model_chain:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{candidate}:generateContent"
+        try:
+            resp = httpx.post(url, params={"key": api_key}, json=body, timeout=22.0)
+            if resp.status_code == 200:
+                raw = resp.json().get("candidates", [{}])[0].get("content", {}).get("parts", [{}])[0].get("text", "{}")
+                cleaned = raw.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+                data = json.loads(cleaned)
+                if isinstance(data, dict) and "pest_score" in data:
+                    data["_used_model"] = candidate
+                    return data
+                continue
+            if resp.status_code not in retryable:
+                return None
+        except Exception:
+            continue
+    return None
 
 
 def compute_disease_risk(payload: Dict) -> Dict:
@@ -219,7 +229,13 @@ def compute_disease_risk(payload: Dict) -> Dict:
         regional_pests = gemini_regional.get("regional_pests") or []
         drivers = list(gemini_regional.get("risk_drivers") or [])
         actions = list(gemini_regional.get("recommended_actions") or [])
-        risk_engine = f"Open-Meteo + {settings.gemini_model} Regional Intelligence"
+        wx_label = {
+            "open_meteo_live": "Open-Meteo",
+            "met_norway_live": "MET Norway",
+            "wttr_live": "wttr.in",
+        }.get(weather["source"] if weather else "", "Weather")
+        used_model = gemini_regional.get("_used_model") or settings.gemini_model
+        risk_engine = f"{wx_label} + {used_model} Regional Intelligence"
     else:
         risks = base_scores
         threats = {
