@@ -360,7 +360,17 @@ class PlantVisionService:
             "crop_doctor": "Provide a complete crop health, symptom, pest, nutrient, and care assessment.",
         }.get(analysis_type, "")
 
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{settings.gemini_model}:generateContent"
+        fallback_candidates = [
+            settings.gemini_model,
+            "gemini-3.5-flash",
+            "gemini-3.1-flash-lite",
+            "gemini-flash-lite-latest",
+        ]
+        model_chain = []
+        for m in fallback_candidates:
+            if m and m not in model_chain:
+                model_chain.append(m)
+
         body = {
             "contents": [{
                 "parts": [
@@ -375,29 +385,56 @@ class PlantVisionService:
             },
         }
 
-        try:
-            resp = httpx.post(url, params={"key": settings.gemini_api_key.strip()}, json=body, timeout=40.0)
-            elapsed_ms = round((time.perf_counter() - t1) * 1000, 1)
-            if resp.status_code != 200:
-                stages.append({"stage": "gemini_vision", "label": f"Gemini Vision ({settings.gemini_model})", "status": "error", "duration_ms": elapsed_ms})
-                return {
-                    "model_status": "model_not_configured",
-                    "model_name": None,
-                    "predicted_crop": None,
-                    "predicted_disease": None,
-                    "health_status": "Vision Service Error",
-                    "confidence_score": None,
-                    "severity_estimate": None,
-                    "is_uncertain": True,
-                    "top_predictions": [],
-                    "condition_screening": [],
-                    "image_diagnostics": diagnostics,
-                    "pipeline_stages": stages,
-                    "visible_observations": [f"Gemini API returned HTTP {resp.status_code}. Check API key quota and model access."],
-                    "recommendations": {"notice": f"Gemini API returned HTTP {resp.status_code}."},
-                    "disclaimer": "Live vision analysis could not complete right now.",
-                }
+        resp = None
+        used_model = settings.gemini_model
+        last_status = None
+        last_err = None
+        retryable_statuses = {429, 500, 502, 503, 504}
+        api_key = settings.gemini_api_key.strip()
 
+        for candidate in model_chain:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{candidate}:generateContent"
+            try:
+                r = httpx.post(url, params={"key": api_key}, json=body, timeout=30.0)
+                if r.status_code == 200:
+                    resp = r
+                    used_model = candidate
+                    break
+                last_status = r.status_code
+                if r.status_code not in retryable_statuses:
+                    resp = r
+                    used_model = candidate
+                    break
+            except Exception as exc:
+                last_err = exc
+
+        elapsed_ms = round((time.perf_counter() - t1) * 1000, 1)
+        if resp is None or resp.status_code != 200:
+            detail = (
+                f"Gemini Vision API returned HTTP {last_status}."
+                if last_status is not None
+                else f"Unable to reach Gemini Vision API ({last_err})."
+            )
+            stages.append({"stage": "gemini_vision", "label": f"Gemini Vision ({used_model})", "status": "error", "duration_ms": elapsed_ms})
+            return {
+                "model_status": "vision_service_unavailable",
+                "model_name": None,
+                "predicted_crop": None,
+                "predicted_disease": None,
+                "health_status": "Vision Service Busy",
+                "confidence_score": None,
+                "severity_estimate": None,
+                "is_uncertain": True,
+                "top_predictions": [],
+                "condition_screening": [],
+                "image_diagnostics": diagnostics,
+                "pipeline_stages": stages,
+                "visible_observations": [f"{detail} Temporary server capacity spike — please try again in a few seconds."],
+                "recommendations": {"notice": f"{detail} Please click Analyze again in a few seconds."},
+                "disclaimer": "Live vision analysis could not complete right now.",
+            }
+
+        try:
             raw_text = (
                 resp.json()
                 .get("candidates", [{}])[0]
@@ -408,10 +445,9 @@ class PlantVisionService:
             cleaned = raw_text.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
             parsed = json.loads(cleaned)
         except Exception as exc:
-            elapsed_ms = round((time.perf_counter() - t1) * 1000, 1)
-            stages.append({"stage": "gemini_vision", "label": f"Gemini Vision ({settings.gemini_model})", "status": "error", "duration_ms": elapsed_ms})
+            stages.append({"stage": "gemini_vision", "label": f"Gemini Vision ({used_model})", "status": "error", "duration_ms": elapsed_ms})
             return {
-                "model_status": "model_not_configured",
+                "model_status": "vision_service_unavailable",
                 "model_name": None,
                 "predicted_crop": None,
                 "predicted_disease": None,
@@ -423,14 +459,14 @@ class PlantVisionService:
                 "condition_screening": [],
                 "image_diagnostics": diagnostics,
                 "pipeline_stages": stages,
-                "visible_observations": [f"Unable to complete Gemini vision analysis: {exc}"],
+                "visible_observations": [f"Unable to parse Gemini vision response: {exc}"],
                 "recommendations": {"notice": "Please retry the analysis in a moment."},
                 "disclaimer": "Live vision analysis encountered an error.",
             }
 
         stages.append({
             "stage": "gemini_vision",
-            "label": f"Gemini Multimodal Vision ({settings.gemini_model})",
+            "label": f"Gemini Multimodal Vision ({used_model})",
             "status": "completed",
             "duration_ms": elapsed_ms,
         })
@@ -506,7 +542,7 @@ class PlantVisionService:
 
         return {
             "model_status": "uncertain" if is_uncertain else "inference_completed",
-            "model_name": f"Gemini Multimodal Vision ({settings.gemini_model})",
+            "model_name": f"Gemini Multimodal Vision ({used_model})",
             "crop_id": crop_row.id if crop_row else None,
             "disease_id": disease_row.id if disease_row else None,
             "predicted_crop": predicted_crop,

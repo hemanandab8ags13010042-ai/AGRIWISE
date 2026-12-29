@@ -204,7 +204,9 @@ export function CropDoctorPage({
       const data = await api.analyzeImage(formData);
       setProgressPct(100);
       setResult(data);
-      if (data.model_status === 'model_not_configured') {
+      if (data.model_status === 'vision_service_unavailable') {
+        toast.info('AI vision service is temporarily busy — please retry in a few seconds.');
+      } else if (data.model_status === 'model_not_configured') {
         toast.info('Image preprocessed! Trained PyTorch weights are not yet installed for disease classification.');
       } else if (data.is_uncertain) {
         toast.info('Analysis returned low confidence — flagged for verification.');
@@ -307,10 +309,12 @@ export function CropDoctorPage({
         </div>
         {modelStatus && (
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <Badge tone={modelStatus.torch_installed ? 'emerald' : 'amber'}>
-              <span className={`h-2 w-2 rounded-full ${modelStatus.torch_installed ? 'bg-emerald-500' : 'bg-amber-500'}`} />
-              {modelStatus.torch_installed ? 'PyTorch Installed' : 'PyTorch Missing'}
-            </Badge>
+            {(!modelStatus.ready || modelStatus.torch_installed) && (
+              <Badge tone={modelStatus.torch_installed ? 'emerald' : 'amber'}>
+                <span className={`h-2 w-2 rounded-full ${modelStatus.torch_installed ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                {modelStatus.torch_installed ? 'PyTorch Installed' : 'PyTorch Missing'}
+              </Badge>
+            )}
             <Badge tone={modelStatus.ready ? 'emerald' : 'slate'}>
               {modelStatus.ready ? `Live: ${modelStatus.architecture}` : 'Checkpoint Pending'}
             </Badge>
@@ -512,7 +516,13 @@ export function CropDoctorPage({
               className="space-y-5"
             >
               {/* Integrity / Uncertainty Alert */}
-              {result.model_status === 'model_not_configured' ? (
+              {result.model_status === 'vision_service_unavailable' ? (
+                <StatusBanner
+                  tone="amber"
+                  title="AI Vision Service Temporarily Busy — Please Retry"
+                  message={recs.notice || 'The AI vision model hit a brief capacity spike. Please click Analyze Plant again in a few seconds.'}
+                />
+              ) : result.model_status === 'model_not_configured' ? (
                 <StatusBanner
                   tone="amber"
                   title="Preprocessing Completed — Trained Model Checkpoint Missing"

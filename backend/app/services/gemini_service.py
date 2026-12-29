@@ -198,25 +198,50 @@ async def generate_assistant_reply(
         else ""
     )
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{settings.gemini_model}:generateContent"
+    model_chain = []
+    for m in [settings.gemini_model, "gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-flash-lite-latest"]:
+        if m and m not in model_chain:
+            model_chain.append(m)
+
     body = {
         "system_instruction": {"parts": [{"text": SYSTEM_PROMPT + lang_instruction}]},
         "contents": contents,
         "generationConfig": {"temperature": 0.4, "maxOutputTokens": 1200},
     }
 
+    retryable_statuses = {429, 500, 502, 503, 504}
+    resp = None
+    last_status = None
+    last_err = None
+
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        for candidate in model_chain:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{candidate}:generateContent"
+            try:
+                r = await client.post(url, params={"key": api_key}, json=body)
+                if r.status_code == 200:
+                    resp = r
+                    break
+                last_status = r.status_code
+                if r.status_code not in retryable_statuses:
+                    resp = r
+                    break
+            except Exception as exc:
+                last_err = exc
+
+    if resp is None or resp.status_code != 200:
+        msg = (
+            f"Gemini API is temporarily busy (HTTP {last_status}). Please try again in a few seconds."
+            if last_status is not None
+            else f"Unable to reach Gemini API right now: {last_err}"
+        )
+        return {
+            "reply": msg,
+            "provider_status": "api_error",
+            "sources": [{"title": s["title"], "type": s["type"]} for s in kb_sources],
+        }
+
     try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            resp = await client.post(url, params={"key": api_key}, json=body)
-        if resp.status_code != 200:
-            return {
-                "reply": (
-                    f"Gemini API returned HTTP {resp.status_code}. Please verify `GEMINI_API_KEY` and model quota "
-                    "in `backend/.env`."
-                ),
-                "provider_status": "api_error",
-                "sources": [{"title": s["title"], "type": s["type"]} for s in kb_sources],
-            }
         data = resp.json()
         text_out = (
             data.get("candidates", [{}])[0]
@@ -231,7 +256,7 @@ async def generate_assistant_reply(
         }
     except Exception as exc:
         return {
-            "reply": f"Unable to reach Gemini API right now: {exc}",
+            "reply": f"Unable to parse Gemini API response right now: {exc}",
             "provider_status": "api_error",
             "sources": [{"title": s["title"], "type": s["type"]} for s in kb_sources],
         }
