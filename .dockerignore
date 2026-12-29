@@ -1,0 +1,32 @@
+# Git & OS
+.git
+.gitignore
+*.log
+.DS_Store
+Thumbs.db
+
+# Environment & secrets (NEVER bake secrets into image!)
+.env
+backend/.env
+frontend/.env
+*.local
+
+# Local dependencies & build artifacts
+node_modules
+frontend/node_modules
+frontend/dist
+frontend/.vite
+backend/.venv
+backend/__pycache__
+**/__pycache__
+*.py[cod]
+
+# Local DB, uploads & large binary weights (yield model trains cleanly during Docker build)
+*.sqlite3
+*.db
+backend/uploads/*
+backend/ai_models/weights/*.pt
+backend/ai_models/weights/*.pth
+backend/ai_models/weights/*.onnx
+backend/ai_models/weights/*.joblib
+backend/ai_models/datasets

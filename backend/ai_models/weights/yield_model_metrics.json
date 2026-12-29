@@ -1,0 +1,35 @@
+{
+  "model_type": "RandomForestRegressor (scikit-learn)",
+  "provenance": "FAO-envelope agronomic benchmark dataset (198 global crops \u00d7 24 simulated seasons = 4752 samples). Replace with regional historical CSV via --csv for localized calibration.",
+  "n_samples": 4752,
+  "cv_metrics": {
+    "r2": 0.9589,
+    "mae_t_ha": 0.722,
+    "rmse_t_ha": 1.304,
+    "folds": 5
+  },
+  "feature_importances": {
+    "base_yield": 0.8671,
+    "temp_dev": 0.0542,
+    "ph_dev": 0.0512,
+    "rain_ratio": 0.008,
+    "n_ratio": 0.005,
+    "cat_idx": 0.0039,
+    "p_ratio": 0.0033,
+    "humidity": 0.0029,
+    "k_ratio": 0.0028,
+    "irrigation_score": 0.0016
+  },
+  "features": [
+    "cat_idx",
+    "base_yield",
+    "temp_dev",
+    "rain_ratio",
+    "ph_dev",
+    "n_ratio",
+    "p_ratio",
+    "k_ratio",
+    "humidity",
+    "irrigation_score"
+  ]
+}

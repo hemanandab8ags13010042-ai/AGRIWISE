@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+frontend/dist/
+frontend/.vite/
+backend/.venv/
+backend/__pycache__/
+**/__pycache__/
+*.py[cod]
+
+# Environment & secrets
+.env
+backend/.env
+frontend/.env
+*.local
+
+# Uploads & local dev DB / caches
+backend/uploads/*
+!backend/uploads/.gitkeep
+*.sqlite3
+*.db
+
+# Model checkpoints & datasets (large binaries)
+backend/ai_models/weights/*.pt
+backend/ai_models/weights/*.pth
+backend/ai_models/weights/*.onnx
+backend/ai_models/weights/*.joblib
+!backend/ai_models/weights/.gitkeep
+backend/ai_models/datasets/
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db
