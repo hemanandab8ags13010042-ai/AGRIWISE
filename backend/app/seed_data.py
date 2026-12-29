@@ -465,41 +465,38 @@ SETTINGS_SEED = [
 def seed_database(db: Session) -> None:
     settings = get_settings()
 
-    # Seed all world crops (idempotent upsert of metadata)
-    crop_map = {}
+    # Load existing records in bulk (3 queries total instead of 215+ sequential round-trips over remote MySQL)
+    crop_map = {c.name: c for c in db.query(Crop).all()}
+    new_crops = []
     for item in CROPS_SEED:
-        existing = db.query(Crop).filter(Crop.name == item["name"]).first()
+        existing = crop_map.get(item["name"])
         if not existing:
             crop = Crop(**item)
             db.add(crop)
-            db.flush()
             crop_map[crop.name] = crop
+            new_crops.append(crop)
         else:
-            existing.model_supported = True
+            if not existing.model_supported:
+                existing.model_supported = True
             if existing.category == "Tuber":
                 existing.category = item["category"]
-            crop_map[existing.name] = existing
+    if new_crops:
+        db.flush()
 
-    # Seed diseases
+    existing_disease_keys = {k for (k,) in db.query(Disease.model_class_key).all()}
     for item in DISEASES_SEED:
         crop = crop_map.get(item["crop"])
-        if not crop:
+        if not crop or item["model_class_key"] in existing_disease_keys:
             continue
-        existing = db.query(Disease).filter(
-            Disease.model_class_key == item["model_class_key"]
-        ).first()
-        if not existing:
-            data = {k: v for k, v in item.items() if k != "crop"}
-            data["crop_id"] = crop.id
-            db.add(Disease(**data))
+        data = {k: v for k, v in item.items() if k != "crop"}
+        data["crop_id"] = crop.id
+        db.add(Disease(**data))
 
-    # Seed system settings
+    existing_setting_keys = {k for (k,) in db.query(SystemSetting.setting_key).all()}
     for key, val, desc in SETTINGS_SEED:
-        existing = db.query(SystemSetting).filter(SystemSetting.setting_key == key).first()
-        if not existing:
+        if key not in existing_setting_keys:
             db.add(SystemSetting(setting_key=key, setting_value=val, description=desc))
 
-    # Seed default admin if none exists
     admin = db.query(User).filter(User.email == settings.seed_admin_email.lower()).first()
     if not admin:
         db.add(
