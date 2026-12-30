@@ -98,6 +98,11 @@ def build_knowledge_graph(
     else:
         crops = q.order_by(Crop.category.asc(), Crop.name.asc()).limit(limit_crops).all()
 
+    # Preload all diseases in ONE query (prevents 198 sequential N+1 round-trips over remote MySQL)
+    diseases_by_crop: Dict[int, List[Disease]] = {}
+    for d in db.query(Disease).all():
+        diseases_by_crop.setdefault(d.crop_id, []).append(d)
+
     nodes: Dict[str, Dict] = {}
     edges: List[Dict] = []
     seen_edges = set()
@@ -158,8 +163,8 @@ def build_knowledge_graph(
             add_node(nid, "NPK Balanced", "nutrient", {"detail": "Soil-test balanced NPK"})
             add_edge(cid, nid, "requires")
 
-        # Explicit verified diseases from SQL table
-        diseases = db.query(Disease).filter(Disease.crop_id == crop.id).all()
+        # Explicit verified diseases (preloaded)
+        diseases = diseases_by_crop.get(crop.id, [])
         if diseases:
             for d in diseases:
                 did = f"disease:{d.id}"
